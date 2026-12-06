@@ -1,0 +1,23 @@
+bin/
+obj/
+riderModule.iml
+/_ReSharper.Caches/
+.idea
+.vs/
+*.user
+
+# Generated certificates and secrets (deploy/generate-certs.sh, .env)
+deploy/certs/
+deploy/.env
+.env
+
+# Download cache of scripts/mirror-images.sh and the examples
+.bento-cache/
+examples/.bento-cache/
+examples/charts/*.tgz
+
+# Python bytecode (scripts/)
+__pycache__/
+
+# Test and benchmark output
+TestResults/

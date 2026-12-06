@@ -1,0 +1,50 @@
+# Bento as a drop-in replacement for the public container registries.
+#
+#   cd deploy
+#   ./generate-certs.sh bento.corp.example   # or use certificates from your CA
+#   cat > .env <<ENV
+#   BENTO_API_KEY=$(openssl rand -hex 24)
+#   S3_URL=https://minio.corp.example:9000
+#   S3_ACCESS_KEY=...
+#   S3_SECRET_KEY=...
+#   ENV
+#   docker compose up -d
+#
+# Then point the registry names (docker.io, registry-1.docker.io, ghcr.io,
+# quay.io, ...) at this host in DNS and trust certs/ca.crt on every machine
+# that pulls (see README). Several instances may run against the same bucket
+# behind a load balancer.
+services:
+  bento:
+    image: ghcr.io/linus-berg/bento/api:latest
+    # build: { context: .., dockerfile: Bento.Api/Dockerfile }
+    restart: unless-stopped
+    ports:
+      - "443:8443"
+      - "80:8080"
+    environment:
+      Bento__ApiKey: ${BENTO_API_KEY:?set BENTO_API_KEY in .env}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/bento.crt
+      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /certs/bento.key
+      Storage__ServiceUrl: ${S3_URL:-https://minio.corp.example:9000}
+      Storage__AccessKey: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      Storage__SecretKey: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      Storage__Bucket: ${S3_BUCKET:-bento}
+      # Trusts every certificate in /certs/ca in addition to the system CAs,
+      # e.g. the internal CA that signed MinIO's certificate.
+      SSL_CERT_DIR: /etc/ssl/certs:/certs/ca
+    volumes:
+      - ./certs:/certs:ro
+      # - /etc/pki/internal-ca:/certs/ca:ro
+    # Layers of old `docker save` archives are spooled here while they are
+    # hashed; size it for the largest such layer.
+    tmpfs:
+      - /tmp:size=4g
+    healthcheck:
+      # The runtime image has no curl; use bash's /dev/tcp.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\"' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

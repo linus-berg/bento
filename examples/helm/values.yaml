@@ -1,0 +1,7 @@
+# helm install podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.17.0 \
+#   -f examples/helm/values.yaml
+# The chart (an OCI artifact) and its image both come from Bento.
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: 6.17.0
+replicaCount: 1

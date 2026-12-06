@@ -1,0 +1,32 @@
+# Images pinned by digest: the digest is the one the registry serves, and so
+# the one Bento serves. kubectl apply -f examples/kubernetes/
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: podinfo
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: podinfo}
+  template:
+    metadata:
+      labels: {app: podinfo}
+    spec:
+      initContainers:
+        - name: wait
+          image: docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec  # busybox:1.37
+          command: ["sh", "-c", "echo pulled from Bento"]
+      containers:
+        - name: podinfo
+          image: ghcr.io/stefanprodan/podinfo@sha256:fa2f27c1a8561097e5144bfc0853eba6054d743b68b03de4cad4675616ddefb0  # 6.17.0
+          ports:
+            - containerPort: 9898
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: podinfo
+spec:
+  selector: {app: podinfo}
+  ports:
+    - port: 9898

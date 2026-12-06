@@ -1,0 +1,8 @@
+# Every image and chart examples/ pulls; scripts/mirror-images.sh mirrors
+# these when it is given no references.
+docker.io/library/python:3.13-alpine
+docker.io/library/nginx:1.27-alpine
+docker.io/library/redis:7-alpine
+docker.io/library/busybox:1.37
+ghcr.io/stefanprodan/podinfo:6.17.0
+ghcr.io/stefanprodan/charts/podinfo:6.17.0

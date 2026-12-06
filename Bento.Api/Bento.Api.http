@@ -1,0 +1,64 @@
+# Requests against the development server (dotnet run --project Bento.Api).
+@bento = http://127.0.0.1:5080
+@key = dev-api-key
+
+### API base (what clients ping first)
+GET {{bento}}/v2/
+
+### A manifest by tag, as Docker Hub's client asks for it
+GET {{bento}}/v2/library/busybox/manifests/1.37
+Host: registry-1.docker.io
+Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json
+
+### The same through Bento's own name (registry in the path)
+HEAD {{bento}}/v2/ghcr.io/stefanprodan/podinfo/manifests/6.17.0
+Accept: application/vnd.oci.image.index.v1+json
+
+### Tags, paged
+GET {{bento}}/v2/library/busybox/tags/list?n=10
+
+### Referrers of a manifest (signatures, SBOMs)
+GET {{bento}}/v2/library/busybox/referrers/sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+
+### A blob range
+GET {{bento}}/v2/library/busybox/blobs/sha256:68fe9bff2ad4ad46da3e58db03faa64eb73c0ff16d546b0c42539eaa9854cb7f
+Range: bytes=0-99
+
+### Catalog of a registry
+GET {{bento}}/v2/_catalog
+Host: ghcr.io
+
+### docker search
+GET {{bento}}/v1/search?q=busy
+Host: index.docker.io
+
+### Upload an archive (curl: curl -X PUT -H "Authorization: Bearer ..." --data-binary @x.tar ...)
+PUT {{bento}}/bento/v1/archives
+Authorization: Bearer {{key}}
+Content-Type: application/x-tar
+
+< ../Bento.Tests/TestData/layout-hw.oci.tar
+
+### A repository: tags with their history, manifests, what is missing
+GET {{bento}}/bento/v1/repositories/docker.io/library/hello-world
+
+### Pin a tag
+PUT {{bento}}/bento/v1/repositories/docker.io/library/hello-world/tags/stable
+Authorization: Bearer {{key}}
+Content-Type: application/json
+
+{"digest": "sha256:d1a8d0a4eeb63aff09f5f34d4d80505e0ba81905f36158cc3970d8e07179e59e"}
+
+### Remove the pin again
+DELETE {{bento}}/bento/v1/repositories/docker.io/library/hello-world/tags/stable/pin
+Authorization: Bearer {{key}}
+
+### Garbage collection: dry run, then the report
+POST {{bento}}/bento/v1/gc
+Authorization: Bearer {{key}}
+
+###
+GET {{bento}}/bento/v1/gc
+
+### Health
+GET {{bento}}/health
