@@ -221,6 +221,7 @@ Tools that write it:
 | Tool | Command | Notes |
 |------|---------|-------|
 | [scripts/mirror-images.sh](scripts/mirror-images.sh) | `scripts/mirror-images.sh nginx:1.27 ghcr.io/org/app@sha256:...` | bash + curl, any media type, every platform, with reference and export time; see below |
+| [scripts/migrate-from-registry.py](scripts/migrate-from-registry.py) | `scripts/migrate-from-registry.py --source-url https://nexus.corp.example ...` | a whole registry with names like `docker.io/library/nginx` (a Nexus), uploaded as it is read; see [below](#migrating-from-a-registry-nexus) |
 | skopeo | `skopeo copy --all --preserve-digests docker://<ref> oci-archive:<file>:<ref>` | **OCI media types only**: with `--preserve-digests`, skopeo refuses to write Docker manifest lists and schema 2 manifests into an OCI layout |
 | crane | `crane pull --format=oci <ref> <dir> && tar -C <dir> -cf <file> .` | keeps Docker media types and every platform; writes no name, so upload with `?reference=<ref>` |
 | ORAS | `oras copy <ref> --to-oci-layout <dir>:<tag>` then `tar` | `?reference=` as with crane |
@@ -271,6 +272,46 @@ scripts/migrate-from-s3.py --source-url https://minio.corp.example:9000 \
   --source-bucket images --source-prefix docker-archive/ \
   --bento-url https://bento.corp.example --parallel 8
 ```
+
+### Migrating from a registry (Nexus)
+
+[scripts/migrate-from-registry.py](scripts/migrate-from-registry.py) copies a
+registry that keeps images under their original names, such as a Nexus with
+`nexus.corp.example/docker.io/library/nginx:1.27` and
+`nexus.corp.example/nvcr.io/nvidia/pytorch:24.10-py3`, into Bento as
+`docker.io/library/nginx:1.27` and `nvcr.io/nvidia/pytorch:24.10-py3`. It
+lists every repository (`_catalog`, or `--repositories-file`) and every tag,
+and streams each tag (every platform, byte for byte) from the registry API
+straight into an upload; nothing is written to disk.
+
+```bash
+export SOURCE_PASSWORD=... BENTO_API_KEY=...
+scripts/migrate-from-registry.py --source-url https://nexus.corp.example \
+  --source-user migration --bento-url https://bento.corp.example \
+  --parallel 4 --failures problems.tsv
+```
+
+* Names must start with their registry; others (`team/app`) are skipped and
+  listed, unless `--default-registry docker.io` (or another) says where they
+  belong. `--strip-prefix`, `--include` and `--exclude` select and rename.
+* Blobs are sent once: images sharing layers with one sent before go without
+  them, and a tag Bento has at the same digest goes as manifests only. When
+  Bento reports anything missing, the image is sent again in full.
+* What the registry lacks (an index's platforms that were never pushed) is
+  left out; Bento stores the rest as [partial](#partial-images), listed as
+  `incomplete`. Blobs that do not match their digests are reported as
+  `broken`.
+* The copies carry no export time, so Bento orders them by the images'
+  creation times, and every archive exported later takes the tag
+  (`--exported` sets a time instead).
+* Resumable and safe to run again (an SQLite state file); `--relist` picks up
+  tags added or moved since. `--bento-url` must be Bento's own name, not one
+  of the registry names it answers as.
+
+Logs in with Basic or the registry's token service (Nexus' Docker Bearer
+Token Realm) using `--source-user` and `SOURCE_PASSWORD`. Tested against
+distribution's registry with a login and against ghcr.io (tokens, blobs
+redirected to another host), not against a Nexus itself.
 
 ### Large archives
 
@@ -602,7 +643,8 @@ instances sharing one store. Code style is set in `Bento.sln.DotSettings`
 
 Publishing a GitHub release `vX.Y.Z` runs the tests, builds the
 `linux/amd64` image and pushes `ghcr.io/linus-berg/bento/api` as `X.Y.Z`,
-`X.Y`, `X` (from 1.0.0) and `latest` (not for pre-releases). The first
-pushed package is private on GHCR; make it public in the package settings.
+`X.Y`, `X` (from 1.0.0) and `latest` (not for pre-releases). The package
+takes the repository's visibility when it is first pushed: public here, so
+anyone can pull it.
 
 The logo is made by [assets/make-logo.py](assets/make-logo.py).
